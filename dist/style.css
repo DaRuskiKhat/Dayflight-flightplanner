@@ -376,7 +376,8 @@ main{max-width:2040px;padding-left:3%;padding-right:3%}
 .header-actions{display:flex;align-items:center;gap:8px}
 .theme-toggle{width:42px;height:42px;padding:0;display:grid;place-items:center;font-size:17px;line-height:1;flex-shrink:0}
 /* Manual Mach / aircraft-type timing */
-#durationWrap,#perfFields{grid-column:1/-1}
+#durationWrap,#perfFields,#perfTypeWrap{grid-column:1/-1}
+#cruiseFl{padding-right:104px}
 #aircraftType{width:100%;border:1px solid #dbe1d9;background:white;padding:10px;color:#284c45;border-radius:5px}
 .step-label{font-size:9px;font-weight:700;letter-spacing:1px;margin:18px 0 0;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .step-label .subtle{float:none;text-align:right}
