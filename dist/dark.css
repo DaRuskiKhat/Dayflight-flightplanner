@@ -135,4 +135,7 @@ html[data-theme=dark] .wx-note,html[data-theme=dark] .wx-spell{color:#b0c4bc}
 html[data-theme=dark] .wx-raw{color:#b0c4bc}
 html[data-theme=dark] .wx-raw pre{background:#1b2420;color:#bfded9}
 html[data-theme=dark] .wx-foot{color:#95a79e}
+html[data-theme=dark] #aircraftType{border:1px solid #34423c;background:#131916;color:#beddd7}
+html[data-theme=dark] .cruise-speed output{border:1px dashed #384741;background:#1a221f}
+html[data-theme=dark] .wind-check input:not([type=range]){accent-color:#bfdedc}
 /* Hand-tuned overrides (tools/dark-overrides.css) */

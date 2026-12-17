@@ -375,3 +375,12 @@ main{max-width:2040px;padding-left:3%;padding-right:3%}
 /* Header actions: theme toggle + share */
 .header-actions{display:flex;align-items:center;gap:8px}
 .theme-toggle{width:42px;height:42px;padding:0;display:grid;place-items:center;font-size:17px;line-height:1;flex-shrink:0}
+/* Manual Mach / aircraft-type timing */
+#durationWrap,#perfFields{grid-column:1/-1}
+#aircraftType{width:100%;border:1px solid #dbe1d9;background:white;padding:10px;color:#284c45;border-radius:5px}
+.fl-row span{white-space:nowrap}
+.cruise-speed output{display:flex;align-items:center;height:43px;border:1px dashed #cfd7cc;background:#f1f3ec;border-radius:5px;padding:0 65px 0 12px;color:var(--ink);font-size:14px;font-weight:600;cursor:default}
+.wind-check{display:flex;align-items:center;gap:8px;font-size:11px;letter-spacing:0;font-weight:500;margin:16px 0 0;cursor:pointer}
+.wind-check input:not([type=range]){width:16px;height:16px;margin:0;accent-color:#214e4b}
+.wind-check .subtle{float:none;margin-left:auto}
+#windNote:empty,#cruiseNote:empty{min-height:0}
