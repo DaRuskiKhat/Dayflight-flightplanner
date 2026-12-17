@@ -378,7 +378,18 @@ main{max-width:2040px;padding-left:3%;padding-right:3%}
 /* Manual Mach / aircraft-type timing */
 #durationWrap,#perfFields{grid-column:1/-1}
 #aircraftType{width:100%;border:1px solid #dbe1d9;background:white;padding:10px;color:#284c45;border-radius:5px}
-.fl-row span{white-space:nowrap}
+.step-label{font-size:9px;font-weight:700;letter-spacing:1px;margin:18px 0 0;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.step-label .subtle{float:none;text-align:right}
+.step-label{white-space:nowrap}
+#stepList{clear:both}
+.step-row{display:grid;grid-template-columns:auto 1fr auto 1fr auto;align-items:center;gap:8px;margin-top:9px}
+.step-row span{font-size:12px;color:#6d8278}
+.planner .step-row input:not([type=hidden]){grid-column:auto;min-width:0}
+.step-remove{width:30px;height:30px;border:1px solid var(--line);background:none;border-radius:50%;color:#6b8276;font-size:16px;line-height:1;padding:0}
+.step-remove:hover{background:#e8ece3}
+.add-step{margin-top:10px;width:100%;border:1px dashed #cfd7cc;background:none;border-radius:5px;padding:9px;color:#4f6e64;font-size:11px;font-weight:600}
+.add-step:hover{background:#eef1e8}
+.add-step:disabled{opacity:.5;cursor:default}
 .cruise-speed output{display:flex;align-items:center;height:43px;border:1px dashed #cfd7cc;background:#f1f3ec;border-radius:5px;padding:0 65px 0 12px;color:var(--ink);font-size:14px;font-weight:600;cursor:default}
 .wind-check{display:flex;align-items:center;gap:8px;font-size:11px;letter-spacing:0;font-weight:500;margin:16px 0 0;cursor:pointer}
 .wind-check input:not([type=range]){width:16px;height:16px;margin:0;accent-color:#214e4b}

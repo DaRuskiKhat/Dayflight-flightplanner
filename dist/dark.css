@@ -136,6 +136,11 @@ html[data-theme=dark] .wx-raw{color:#b0c4bc}
 html[data-theme=dark] .wx-raw pre{background:#1b2420;color:#bfded9}
 html[data-theme=dark] .wx-foot{color:#95a79e}
 html[data-theme=dark] #aircraftType{border:1px solid #34423c;background:#131916;color:#beddd7}
+html[data-theme=dark] .step-row span{color:#a4b3ac}
+html[data-theme=dark] .step-remove{color:#a4b4ac}
+html[data-theme=dark] .step-remove:hover{background:#1e2723}
+html[data-theme=dark] .add-step{border:1px dashed #384741;color:#aec5bd}
+html[data-theme=dark] .add-step:hover{background:#1b2421}
 html[data-theme=dark] .cruise-speed output{border:1px dashed #384741;background:#1a221f}
 html[data-theme=dark] .wind-check input:not([type=range]){accent-color:#bfdedc}
 /* Hand-tuned overrides (tools/dark-overrides.css) */

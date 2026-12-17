@@ -1,6 +1,6 @@
 /* Cruise performance and upper-air winds for manual flights timed by Mach or aircraft type.
    Pure functions: the app fetches the Open-Meteo URL built by windRequest() and passes the JSON to parseWind().
-   Model: standard atmosphere (ISA), a simple climb (average rate of climb) and a ~3° descent, steps evenly spaced along the cruise. */
+   Model: standard atmosphere (ISA), a simple climb (average rate of climb), step climbs at set times (~1,000 fpm) and a ~3° descent. */
 'use strict';
 const Cruise=(()=>{
  const R=Math.PI/180,KT=1.852;
@@ -43,40 +43,42 @@ const Cruise=(()=>{
  const LEVELS=[1000,950,900,850,800,700,600,500,400,300,250,200,150,100,70,50];
  function bracket(ft,levels=LEVELS){const p=pressureHpa(ft),ls=[...levels].sort((x,y)=>y-x);if(p>=ls[0])return {lo:ls[0],hi:ls[0],w:0};if(p<=ls.at(-1))return {lo:ls.at(-1),hi:ls.at(-1),w:0};for(let i=1;i<ls.length;i++)if(p>=ls[i]){const lo=ls[i-1],hi=ls[i];return {lo,hi,w:Math.log(lo/p)/Math.log(lo/hi)};}}
  function levelsFor(alts){const set=new Set();for(const ft of alts){const b=bracket(ft);if(b.w<1)set.add(b.lo);if(b.w>0)set.add(b.hi);}return [...set].sort((x,y)=>y-x);}
- // Initial level, plus evenly spaced steps (about 2,000 ft each) up to the step-climb level.
- function cruiseLevels(fl,stepFl){const a=fl*100;if(!stepFl||stepFl<=fl)return [a];const n=Math.max(1,Math.round((stepFl-fl)/20));return Array.from({length:n+1},(_,i)=>Math.round((a+(stepFl*100-a)*i/n)/100)*100);}
- function profile({distKm,perf,alts,elevA=0,elevB=0}){
-  const c=CATS[perf.cat]||CATS.jet,distNm=distKm/KT,low=c.low(cruiseTas(perf,alts[0],null));
+ function profile({distKm,perf,initial,final,elevA=0,elevB=0}){
+  const c=CATS[perf.cat]||CATS.jet,distNm=distKm/KT,low=c.low(cruiseTas(perf,initial,null));
   const climbNm=x=>Math.max(0,x-elevA)/c.roc/60*((low+cruiseTas(perf,x,null))/2),descNm=x=>Math.max(0,x-elevB)/c.grad;
-  let steps=alts.slice();
-  if(climbNm(steps[0])+descNm(steps.at(-1))>.9*distNm){let lo=Math.max(elevA,elevB),hi=steps[0];for(let i=0;i<40;i++){const m=(lo+hi)/2;if(climbNm(m)+descNm(m)>.9*distNm)hi=m;else lo=m;}steps=[Math.max(Math.max(elevA,elevB),Math.floor(lo/100)*100)];}
-  return {steps,low,c,tocKm:climbNm(steps[0])*KT,todKm:distKm-descNm(steps.at(-1))*KT,capped:steps[0]<alts[0]};
+  let top=initial,last=final,capped=false;
+  if(climbNm(top)+descNm(last)>.9*distNm){let lo=Math.max(elevA,elevB),hi=Math.min(top,last);for(let i=0;i<40;i++){const m=(lo+hi)/2;if(climbNm(m)+descNm(m)>.9*distNm)hi=m;else lo=m;}top=last=Math.max(Math.max(elevA,elevB),Math.floor(lo/100)*100);capped=true;}
+  return {top,last,low,c,tocKm:climbNm(top)*KT,todKm:distKm-descNm(last)*KT,capped};
  }
- function altAt(pr,d,distKm,elevA,elevB){
-  if(d<=pr.tocKm)return pr.tocKm>0?elevA+(pr.steps[0]-elevA)*d/pr.tocKm:pr.steps[0];
-  if(d>=pr.todKm)return distKm>pr.todKm?elevB+(pr.steps.at(-1)-elevB)*(distKm-d)/(distKm-pr.todKm):pr.steps.at(-1);
-  const n=pr.steps.length,part=(pr.todKm-pr.tocKm)/n,i=Math.min(n-1,Math.floor((d-pr.tocKm)/part));
-  if(i>0){const into=d-pr.tocKm-i*part,ramp=Math.min(part/2,(pr.steps[i]-pr.steps[i-1])/1000*15);if(into<ramp)return pr.steps[i-1]+(pr.steps[i]-pr.steps[i-1])*into/ramp;}
-  return pr.steps[i];
- }
- function breakpoints(pr,distKm){const n=Math.max(20,Math.min(300,Math.ceil(distKm/50))),ds=Array.from({length:n+1},(_,i)=>distKm*i/n);ds.push(pr.tocKm,pr.todKm);const steps=pr.steps.length,part=(pr.todKm-pr.tocKm)/steps;for(let i=1;i<steps;i++){const s=pr.tocKm+i*part;ds.push(s,s+Math.min(part/2,(pr.steps[i]-pr.steps[i-1])/1000*15));}const out=[];for(const d of ds.filter(d=>d>=0&&d<=distKm).sort((x,y)=>x-y))if(!out.length||d-out.at(-1)>.05)out.push(d);if(distKm-out.at(-1)>1e-9)out.push(distKm);else out[out.length-1]=distKm;return out;}
- // Builds a timed route (SimBrief-plan shaped, marked synthetic) along the great circle a→b.
- function build(o){
-  const {a,b,distKm,perf,grid}=o,elevA=o.elevA||0,elevB=o.elevB||0,alts=cruiseLevels(o.fl,o.stepFl),pr=profile({distKm,perf,alts,elevA,elevB}),ds=breakpoints(pr,distKm),at=d=>o.interpolate(a,b,d/distKm);
-  const fixes=[],stats={time:0,head:0};let elapsed=0;
+ function breakpoints(pr,distKm){const n=Math.max(20,Math.min(300,Math.ceil(distKm/50))),ds=Array.from({length:n+1},(_,i)=>distKm*i/n);ds.push(pr.tocKm,pr.todKm);const out=[];for(const d of ds.filter(d=>d>=0&&d<=distKm).sort((x,y)=>x-y))if(!out.length||d-out.at(-1)>.05)out.push(d);if(distKm-out.at(-1)>1e-9)out.push(distKm);else out[out.length-1]=distKm;return out;}
+ const STEP_FPM=1000;
+ // One pass along the great circle, segment by segment in time: steps (FL, seconds after takeoff) change the target level during the cruise.
+ function run(o,steps,finalFt){
+  const {a,b,distKm,perf,grid}=o,elevA=o.elevA||0,elevB=o.elevB||0,pr=profile({distKm,perf,initial:o.fl*100,final:finalFt,elevA,elevB}),usable=pr.capped?[]:steps,ds=breakpoints(pr,distKm),at=d=>o.interpolate(a,b,d/distKm),eps=1e-6;
+  const fixes=[],flown=[pr.top],stats={time:0,head:0};let elapsed=0,alt=elevA,target=pr.top,si=0,altTod=null,targetTod=null;
   for(let k=1;k<ds.length;k++){
-   const d0=ds[k-1],d1=ds[k],dm=(d0+d1)/2,p0=at(d0),p1=at(d1),trk=o.bearing(p0,p1),alt=altAt(pr,dm,distKm,elevA,elevB),stage=dm<pr.tocKm?'CLB':dm>pr.todKm?'DSC':'CRZ';
-   const w=grid?windAt(grid,dm/distKm,o.takeoff+elapsed*1000,alt):null,tC=w?.tC??null;let tas;
-   if(stage==='CRZ')tas=cruiseTas(perf,alt,tC);else{const ref=stage==='CLB'?pr.steps[0]:pr.steps.at(-1),elev=stage==='CLB'?elevA:elevB,refTas=cruiseTas(perf,ref,null);tas=pr.low+(refTas-pr.low)*Math.max(0,Math.min(1,ref>elev?(alt-elev)/(ref-elev):1));}
+   const d0=ds[k-1],d1=ds[k],p0=at(d0),p1=at(d1),trk=o.bearing(p0,p1),stage=d1<=pr.tocKm+eps?'CLB':d0>=pr.todKm-eps?'DSC':'CRZ';
+   if(stage==='CRZ')while(si<usable.length&&usable[si].atSec<=elapsed){target=usable[si].fl*100;flown.push(target);si++;}
+   if(stage==='DSC'&&altTod===null){altTod=alt;targetTod=target;}
+   const altGuess=stage==='CLB'?elevA+(pr.top-elevA)*((d0+d1)/2)/(pr.tocKm||1):stage==='DSC'?elevB+(altTod-elevB)*(distKm-(d0+d1)/2)/((distKm-pr.todKm)||1):alt;
+   const w=grid?windAt(grid,(d0+d1)/2/distKm,o.takeoff+elapsed*1000,altGuess):null,tC=w?.tC??null;let tas;
+   if(stage==='CRZ')tas=cruiseTas(perf,altGuess,tC);else{const ref=stage==='CLB'?pr.top:altTod,elev=stage==='CLB'?elevA:elevB,refTas=cruiseTas(perf,ref,null);tas=pr.low+(refTas-pr.low)*Math.max(0,Math.min(1,ref>elev?(altGuess-elev)/(ref-elev):1));}
    let gs=tas,hdg=trk,head=0;if(w&&w.spd>0){const rel=(w.dir-trk)*R,cross=w.spd*Math.sin(rel),wca=Math.asin(Math.max(-1,Math.min(1,cross/tas)));head=w.spd*Math.cos(rel);gs=tas*Math.cos(wca)-head;hdg=(trk+wca/R+360)%360;}
    gs=Math.max(gs,tas*.25);const dt=(d1-d0)/KT/gs*3600;stats.time+=dt;stats.head+=head*dt;
-   const tele={hdg,trk,tas,mach:perf.mach?tas/soundKt(tC??isaTempC(alt)):null,gs,windDir:w?w.dir:null,windSpd:w?w.spd:null,oat:tC,fuel:null};
+   const altEnd=k===ds.length-1?elevB:stage==='CLB'?elevA+(pr.top-elevA)*d1/(pr.tocKm||1):stage==='DSC'?elevB+(altTod-elevB)*(distKm-d1)/((distKm-pr.todKm)||1):alt+Math.max(-STEP_FPM*dt/60,Math.min(STEP_FPM*dt/60,target-alt));
+   const tele={hdg,trk,tas,mach:perf.mach?tas/soundKt(tC??isaTempC(altGuess)):null,gs,windDir:w?w.dir:null,windSpd:w?w.spd:null,oat:tC,fuel:null};
    if(k===1)fixes.push({id:a.code||'',lat:p0.lat,lon:p0.lon,elapsed:0,altitude:elevA,stage,airway:'',...tele});
-   elapsed+=dt;const id=k===ds.length-1?(b.code||''):Math.abs(d1-pr.tocKm)<1e-6?'TOC':Math.abs(d1-pr.todKm)<1e-6?'TOD':'';
-   fixes.push({id,lat:p1.lat,lon:p1.lon,elapsed,altitude:k===ds.length-1?elevB:altAt(pr,d1,distKm,elevA,elevB),stage,airway:'',...tele});
+   elapsed+=dt;alt=altEnd;const id=k===ds.length-1?(b.code||''):Math.abs(d1-pr.tocKm)<eps?'TOC':Math.abs(d1-pr.todKm)<eps?'TOD':'';
+   fixes.push({id,lat:p1.lat,lon:p1.lon,elapsed,altitude:altEnd,stage,airway:'',...tele});
   }
   const route={version:1,synthetic:true,origin:{code:a.code||'',name:a.name||'',lat:a.lat,lon:a.lon,elevation:elevA},destination:{code:b.code||'',name:b.name||'',lat:b.lat,lon:b.lon,elevation:elevB},takeoff:o.takeoff,durationSec:elapsed,fixes,routeAvailable:true,profileAvailable:true,telemetryAvailable:true,fuelUnits:'kg',weather:null,warnings:[]};
-  return {route,levels:levelsFor(pr.steps),steps:pr.steps,capped:pr.capped,cruiseTas:cruiseTas(perf,pr.steps[0],null),meanHeadwind:grid&&stats.time?stats.head/stats.time:null};
+  return {targetTod:targetTod??target,result:{route,levels:levelsFor([pr.top,...usable.map(s=>s.fl*100)]),steps:flown,skipped:usable.length-si,capped:pr.capped,cruiseTas:cruiseTas(perf,pr.top,null),meanHeadwind:grid&&stats.time?stats.head/stats.time:null}};
+ }
+ // Builds a timed route (SimBrief-plan shaped, marked synthetic). o.steps: [{fl, atSec}] step climbs (or descents), seconds after takeoff.
+ function build(o){
+  const steps=(o.steps||[]).filter(s=>s&&s.fl>0&&s.atSec>=0).slice().sort((x,y)=>x.atSec-y.atSec);let finalFt=steps.length?steps.at(-1).fl*100:o.fl*100,out;const tried=new Set();
+  for(let i=0;i<6;i++){tried.add(finalFt);out=run(o,steps,finalFt);if(out.targetTod===finalFt||tried.has(out.targetTod))break;finalFt=out.targetTod;}
+  return out.result;
  }
  const DAY=86400000,ARCHIVE_START=Date.UTC(2022,0,1);
  function isoDate(ms){return new Date(ms).toISOString().slice(0,10);}
@@ -103,6 +105,6 @@ const Cruise=(()=>{
  function sampleAt(grid,pt,tMs,ft){const ls=grid.levels,p=pressureHpa(ft);const edge=L=>{const v=sampleLevel(pt,L,tMs);if(!v)return null;const lf=altitudeFt(L),k=p>L?Math.max(0,Math.min(1,ft/lf)):1;return {x:v.x*k,y:v.y*k,t:v.t===null?null:isaTempC(ft)+(v.t-isaTempC(lf))};};if(p>=ls[0])return edge(ls[0]);if(p<=ls.at(-1))return edge(ls.at(-1));const b=bracket(ft,ls);return mix(sampleLevel(pt,b.lo,tMs),sampleLevel(pt,b.hi,tMs),b.w);}
  // Wind (from direction °, speed kt) and temperature (°C) at a route fraction, time and altitude.
  function windAt(grid,frac,tMs,ft){const fr=grid.fracs;let i=0;while(i<fr.length-2&&frac>fr[i+1])i++;const f=Math.max(0,Math.min(1,(frac-fr[i])/(fr[i+1]-fr[i]))),v=mix(sampleAt(grid,grid.pts[i],tMs,ft),sampleAt(grid,grid.pts[i+1],tMs,ft),f);if(!v)return null;return {dir:(Math.atan2(v.x,v.y)/R+360)%360,spd:Math.hypot(v.x,v.y),tC:v.t};}
- return {AIRCRAFT,CATS,isaTempC,pressureHpa,altitudeFt,soundKt,machToTas,cruiseTas,bracket,levelsFor,cruiseLevels,profile,build,windRequest,parseWind,windAt};
+ return {AIRCRAFT,CATS,isaTempC,pressureHpa,altitudeFt,soundKt,machToTas,cruiseTas,bracket,levelsFor,profile,build,windRequest,parseWind,windAt};
 })();
 if(typeof module!=='undefined')module.exports=Cruise;
